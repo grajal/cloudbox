@@ -26,7 +26,13 @@ const parentKey = (sub: string, parentId: string): string => `USER#${sub}#PARENT
 const listSortKey = (type: Item['type'], name: string): string =>
   `${type === 'FOLDER' ? '1' : '2'}#${name.toLowerCase()}`;
 
-type ItemRecord = Item & { PK: string; SK: string; GSI1PK: string; GSI1SK: string };
+type ItemRecord = Item & {
+  PK: string;
+  SK: string;
+  GSI1PK?: string;
+  GSI1SK?: string;
+  status?: 'PENDING' | 'READY';
+};
 
 const toItem = (r: ItemRecord): Item => ({
   id: r.id,
@@ -79,6 +85,43 @@ export async function createFolder(sub: string, name: string, parentId: string):
         SK: itemSk(item.id),
         GSI1PK: parentKey(sub, parentId),
         GSI1SK: listSortKey(item.type, name),
+      },
+      ConditionExpression: 'attribute_not_exists(PK)',
+    }),
+  );
+
+  return item;
+}
+
+export async function createPendingFile(
+  sub: string,
+  input: { name: string; parentId: string; size: number; contentType: string },
+): Promise<Item> {
+  const { name, parentId, size, contentType } = input;
+
+  await assertFolderExists(sub, parentId);
+
+  const now = new Date().toISOString();
+
+  const item: Item = {
+    id: randomUUID(),
+    name,
+    parentId,
+    size,
+    contentType,
+    type: ItemType.enum.FILE,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await client.send(
+    new PutCommand({
+      TableName: tableName(),
+      Item: {
+        ...item,
+        PK: userPk(sub),
+        SK: itemSk(item.id),
+        status: 'PENDING',
       },
       ConditionExpression: 'attribute_not_exists(PK)',
     }),
