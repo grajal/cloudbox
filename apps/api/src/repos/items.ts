@@ -173,3 +173,31 @@ export async function renameItem(sub: string, id: string, name: string): Promise
     throw e;
   }
 }
+
+export async function markFileReady(sub: string, item: Item): Promise<Item> {
+  try {
+    const { Attributes } = await client.send(
+      new UpdateCommand({
+        TableName: tableName(),
+        Key: { PK: userPk(sub), SK: itemSk(item.id) },
+        UpdateExpression: 'SET #status = :ready, updatedAt = :now, GSI1PK = :pk, GSI1SK = :sk',
+        ConditionExpression: '#status = :pending',
+        ExpressionAttributeNames: { '#status': 'status' },
+        ExpressionAttributeValues: {
+          ':ready': 'READY',
+          ':pending': 'PENDING',
+          ':now': new Date().toISOString(),
+          ':pk': parentKey(sub, item.parentId),
+          ':sk': listSortKey('FILE', item.name),
+        },
+        ReturnValues: 'ALL_NEW',
+      }),
+    );
+
+    return toItem(Attributes as ItemRecord);
+  } catch (e) {
+    if (e instanceof ConditionalCheckFailedException)
+      throw new HttpError(409, 'Upload already completed');
+    throw e;
+  }
+}

@@ -1,4 +1,4 @@
-import { S3Client } from '@aws-sdk/client-s3';
+import { HeadObjectCommand, NotFound, S3Client } from '@aws-sdk/client-s3';
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import { MAX_FILE_SIZE } from '@cloudbox/shared';
 
@@ -26,4 +26,14 @@ export async function createUploadPost(input: {
     Fields: { 'Content-Type': contentType },
     Expires: 300,
   });
+}
+
+export async function fileExists(key: string): Promise<boolean> {
+  try {
+    await client.send(new HeadObjectCommand({ Bucket: bucketName(), Key: key }));
+    return true;
+  } catch (e) {
+    if (e instanceof NotFound) return false;
+    throw e;
+  }
 }
