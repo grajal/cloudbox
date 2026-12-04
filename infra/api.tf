@@ -5,10 +5,19 @@ locals {
   # key = handler file name (apps/api/src/handlers/<key>.ts), also the folder in apps/api/dist/.
   #
   # table_actions / index_actions: the DynamoDB permissions this function gets, and nothing more.
-  # bucket_actions: the S3 permissions this function gets.
+  # object_actions: S3 permissions on the files (bucket/*). bucket_actions: on the bucket itself.
   functions = {
-    health = { method = "GET", path = "/health", auth = false, table_actions = [], index_actions = [], bucket_actions = [] }
-    me     = { method = "GET", path = "/me", auth = true, table_actions = [], index_actions = [], bucket_actions = [] }
+    health = {
+      method         = "GET"
+      path           = "/health"
+      auth           = false
+      table_actions  = []
+      index_actions  = []
+      object_actions = []
+      bucket_actions = []
+    }
+
+    me = { method = "GET", path = "/me", auth = true, table_actions = [], index_actions = [], object_actions = [], bucket_actions = [] }
 
     createFolder = {
       method         = "POST"
@@ -16,6 +25,7 @@ locals {
       auth           = true
       table_actions  = ["dynamodb:GetItem", "dynamodb:PutItem"] # check the parent, write the folder
       index_actions  = []
+      object_actions = []
       bucket_actions = []
     }
 
@@ -25,6 +35,7 @@ locals {
       auth           = true
       table_actions  = ["dynamodb:GetItem"] # check the folder exists
       index_actions  = ["dynamodb:Query"]   # list its children through GSI1
+      object_actions = []
       bucket_actions = []
     }
 
@@ -34,6 +45,37 @@ locals {
       auth           = true
       table_actions  = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
       index_actions  = []
+      object_actions = []
+      bucket_actions = []
+    }
+
+    createUpload = {
+      method         = "POST"
+      path           = "/files"
+      auth           = true
+      table_actions  = ["dynamodb:GetItem", "dynamodb:PutItem"]
+      index_actions  = []
+      object_actions = ["s3:PutObject"]
+      bucket_actions = []
+    }
+
+    completeUpload = {
+      method         = "POST"
+      path           = "/files/{id}/complete"
+      auth           = true
+      table_actions  = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
+      index_actions  = []
+      object_actions = ["s3:GetObject"]
+      bucket_actions = ["s3:ListBucket"]
+    }
+
+    downloadUrl = {
+      method         = "GET"
+      path           = "/files/{id}/download"
+      auth           = true
+      table_actions  = ["dynamodb:GetItem"]
+      index_actions  = []
+      object_actions = ["s3:GetObject"]
       bucket_actions = []
     }
   }
@@ -132,13 +174,25 @@ resource "aws_iam_role_policy" "lambda_dynamodb" {
 data "aws_iam_policy_document" "lambda_s3" {
   for_each = {
     for name, f in local.functions : name => f
-    if length(f.bucket_actions) > 0
+    if length(f.object_actions) + length(f.bucket_actions) > 0
   }
 
-  statement {
-    sid       = "S3"
-    actions   = each.value.bucket_actions
-    resources = ["${aws_s3_bucket.files.arn}/*"]
+  dynamic "statement" {
+    for_each = length(each.value.object_actions) > 0 ? [1] : []
+    content {
+      sid       = "Objects"
+      actions   = each.value.object_actions
+      resources = ["${aws_s3_bucket.files.arn}/*"]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = length(each.value.bucket_actions) > 0 ? [1] : []
+    content {
+      sid       = "Bucket"
+      actions   = each.value.bucket_actions
+      resources = [aws_s3_bucket.files.arn]
+    }
   }
 }
 
