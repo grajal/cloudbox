@@ -1,5 +1,6 @@
-import { HeadObjectCommand, NotFound, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectCommand, HeadObjectCommand, NotFound, S3Client } from '@aws-sdk/client-s3';
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { MAX_FILE_SIZE } from '@cloudbox/shared';
 
 const client = new S3Client({});
@@ -36,4 +37,14 @@ export async function fileExists(key: string): Promise<boolean> {
     if (e instanceof NotFound) return false;
     throw e;
   }
+}
+
+export async function createDownloadUrl(key: string, fileName: string): Promise<string> {
+  const command = new GetObjectCommand({
+    Bucket: bucketName(),
+    Key: key,
+    ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+  });
+
+  return getSignedUrl(client, command, { expiresIn: 300 });
 }

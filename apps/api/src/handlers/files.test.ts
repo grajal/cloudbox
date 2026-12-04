@@ -1,5 +1,5 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
-import { HeadObjectCommand, NotFound, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectCommand, HeadObjectCommand, NotFound, S3Client } from '@aws-sdk/client-s3';
 import {
   DynamoDBDocumentClient,
   GetCommand,
@@ -10,10 +10,12 @@ import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 // Because of vi.mock below, this import is the fake function, not the real one.
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { MAX_FILE_SIZE } from '@cloudbox/shared';
 import { apiEvent, context } from '../testing/events.js';
 import { handler as completeUpload } from './completeUpload.js';
 import { handler as createUpload } from './createUpload.js';
+import { handler as downloadUrl } from './downloadUrl.js';
 
 const ddb = mockClient(DynamoDBDocumentClient);
 const s3 = mockClient(S3Client);
@@ -21,6 +23,8 @@ const s3 = mockClient(S3Client);
 // createPresignedPost is a plain function, not a client.send(), so aws-sdk-client-mock
 // cannot intercept it: Vitest replaces the whole module with a fake one instead.
 vi.mock('@aws-sdk/s3-presigned-post', () => ({ createPresignedPost: vi.fn() }));
+// Same for getSignedUrl. The real one would also need AWS credentials to sign.
+vi.mock('@aws-sdk/s3-request-presigner', () => ({ getSignedUrl: vi.fn() }));
 
 const FOLDER_ID = '11111111-1111-4111-8111-111111111111';
 const FILE_ID = '22222222-2222-4222-8222-222222222222';
@@ -55,6 +59,7 @@ beforeEach(() => {
   ddb.reset();
   s3.reset();
   vi.mocked(createPresignedPost).mockReset();
+  vi.mocked(getSignedUrl).mockReset();
 
   ddb.on(GetCommand).resolves({}); // like the real service: a missing item is an empty result
   ddb.on(PutCommand).resolves({});
@@ -242,5 +247,75 @@ describe('POST /files/{id}/complete', () => {
 
     expect(res.statusCode).toBe(500);
     expect(res.body).not.toContain('secret');
+  });
+});
+
+describe('GET /files/{id}/download', () => {
+  const download = (sub?: string, id = FILE_ID) =>
+    downloadUrl(apiEvent({ sub, pathParameters: { id } }), context);
+
+  // An uploaded file: READY and listed in its folder.
+  const readyRecord = {
+    ...pendingRecord,
+    name: 'foto año.png', // a space and an ñ, to check the name is encoded
+    status: 'READY',
+    GSI1PK: 'USER#user-a#PARENT#root',
+    GSI1SK: '2#foto año.png',
+  };
+
+  beforeEach(() => {
+    ddb.on(GetCommand).resolves({ Item: readyRecord });
+    vi.mocked(getSignedUrl).mockResolvedValue('https://test-bucket.s3.amazonaws.com/signed');
+  });
+
+  it('answers 200 with a short-lived link that downloads under the real file name', async () => {
+    const res = await download('user-a');
+
+    expect(res.statusCode).toBe(200);
+    expect(bodyOf(res)).toEqual({ url: 'https://test-bucket.s3.amazonaws.com/signed' });
+
+    // It read the record from the caller's own partition.
+    const get = ddb.commandCalls(GetCommand)[0]!.args[0].input;
+    expect(get.Key).toEqual({ PK: 'USER#user-a', SK: `ITEM#${FILE_ID}` });
+
+    // What was signed: exactly this user's object, saved under its name (percent-encoded), for 5 minutes.
+    const [, command, options] = vi.mocked(getSignedUrl).mock.calls[0]!;
+    expect(command).toBeInstanceOf(GetObjectCommand);
+    expect(command.input).toEqual({
+      Bucket: 'test-bucket',
+      Key: `user-a/${FILE_ID}`,
+      ResponseContentDisposition: "attachment; filename*=UTF-8''foto%20a%C3%B1o.png",
+    });
+    expect(options).toEqual({ expiresIn: 300 });
+  });
+
+  it('answers 404 for a file whose upload never completed', async () => {
+    ddb.on(GetCommand).resolves({ Item: pendingRecord });
+
+    expect((await download('user-a')).statusCode).toBe(404);
+    expect(getSignedUrl).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 for a folder, or a file that is not the caller’s, without signing', async () => {
+    // A folder id: it exists, but there is nothing to download.
+    ddb.on(GetCommand).resolves({ Item: { ...readyRecord, type: 'FOLDER', status: undefined } });
+    expect((await download('user-a')).statusCode).toBe(404);
+
+    // Another user's id: built with user-b's partition, the read finds nothing.
+    ddb.on(GetCommand).resolves({});
+    expect((await download('user-b')).statusCode).toBe(404);
+
+    expect(getSignedUrl).not.toHaveBeenCalled();
+  });
+
+  it('rejects an id that is not a UUID with 400', async () => {
+    expect((await download('user-a', 'root')).statusCode).toBe(400);
+    expect(ddb.calls()).toHaveLength(0);
+  });
+
+  it('answers 401 when the token has no subject', async () => {
+    expect((await download()).statusCode).toBe(401);
+    expect(ddb.calls()).toHaveLength(0);
+    expect(getSignedUrl).not.toHaveBeenCalled();
   });
 });

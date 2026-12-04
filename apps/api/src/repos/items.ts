@@ -45,14 +45,20 @@ const toItem = (r: ItemRecord): Item => ({
   updatedAt: r.updatedAt,
 });
 
-export async function getItem(sub: string, id: string): Promise<Item | undefined> {
+async function getRecord(sub: string, id: string): Promise<ItemRecord | undefined> {
   const { Item: record } = await client.send(
     new GetCommand({
       TableName: tableName(),
       Key: { PK: userPk(sub), SK: itemSk(id) },
     }),
   );
-  return record ? toItem(record as ItemRecord) : undefined;
+
+  return record as ItemRecord | undefined;
+}
+
+export async function getItem(sub: string, id: string): Promise<Item | undefined> {
+  const record = await getRecord(sub, id);
+  return record ? toItem(record) : undefined;
 }
 
 async function assertFolderExists(sub: string, parentId: string): Promise<void> {
@@ -200,4 +206,10 @@ export async function markFileReady(sub: string, item: Item): Promise<Item> {
       throw new HttpError(409, 'Upload already completed');
     throw e;
   }
+}
+
+export async function getReadyFile(sub: string, id: string): Promise<Item | undefined> {
+  const record = await getRecord(sub, id);
+
+  return record?.status === 'READY' && record.type === 'FILE' ? toItem(record) : undefined;
 }

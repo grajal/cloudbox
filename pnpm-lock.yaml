@@ -158,6 +158,9 @@ importers:
       '@aws-sdk/s3-presigned-post':
         specifier: ^3.1179.0
         version: 3.1179.0
+      '@aws-sdk/s3-request-presigner':
+        specifier: ^3.1183.0
+        version: 3.1183.0
       '@types/aws-lambda':
         specifier: ^8.10.164
         version: 8.10.164
@@ -412,6 +415,10 @@ packages:
 
   '@aws-sdk/s3-presigned-post@3.1179.0':
     resolution: {integrity: sha512-2MiwRbv4OJtYolakSAX1NH7PGNxbsGyadUQ6xJJOIWvhDRgUmh8estYDmEGYvGmTQBSslD4g4Aj0TjnnFoklBw==}
+    engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/s3-request-presigner@3.1183.0':
+    resolution: {integrity: sha512-iIoHPtiIVrwcKhUV5DxFWPclNLLj1t+mJYM8NKGQIwJm/kLEz0eAgwfVdiFfpdN0frHAdYiIqBYZyXs/1LjJXw==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/signature-v4-multi-region@3.996.52':
@@ -2394,6 +2401,15 @@ snapshots:
       '@aws-sdk/types': 3.975.1
       '@smithy/core': 3.41.1
       '@smithy/signature-v4': 5.7.5
+      '@smithy/types': 4.20.0
+      tslib: 2.9.1
+
+  '@aws-sdk/s3-request-presigner@3.1183.0':
+    dependencies:
+      '@aws-sdk/core': 3.981.2
+      '@aws-sdk/signature-v4-multi-region': 3.996.52
+      '@aws-sdk/types': 3.975.1
+      '@smithy/core': 3.41.1
       '@smithy/types': 4.20.0
       tslib: 2.9.1
 

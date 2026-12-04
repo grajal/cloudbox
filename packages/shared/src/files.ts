@@ -20,3 +20,8 @@ export const CreateUploadResponse = z.object({
     fields: z.record(z.string(), z.string()),
   }),
 });
+
+// GET /files/{id}/download
+export const DownloadResponse = z.object({
+  url: z.url(),
+});
