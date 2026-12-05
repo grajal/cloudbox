@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import type { FormEvent } from 'react';
 import type { Item } from '@cloudbox/shared';
+import type { SubmitEvent } from 'react';
+import { useState } from 'react';
 import { errorText } from '../api/client';
+import { completeUpload, createUpload, uploadToS3 } from '../api/files.js';
 import { createFolder } from '../api/items';
-import { buttonPrimary, inputClass } from '../ui';
+import { buttonPrimary, buttonSecondary, inputClass } from '../ui';
 import { ItemRow } from './ItemRow';
 import { useChildren } from './useChildren';
 
@@ -19,7 +20,7 @@ export function FolderView({ folderId, onOpen }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function handleCreate(event: FormEvent) {
+  async function handleCreate(event: SubmitEvent) {
     event.preventDefault();
     setBusy(true);
     setError(null);
@@ -34,21 +35,64 @@ export function FolderView({ folderId, onOpen }: Props) {
     }
   }
 
+  async function handleUpload(file: File) {
+    setBusy(true);
+    setError(null);
+    try {
+      const { item, upload } = await createUpload({
+        name: file.name,
+        parentId: folderId,
+        size: file.size,
+        contentType: file.type || 'application/octet-stream',
+      });
+
+      await uploadToS3(upload, file);
+      await completeUpload(item.id);
+      reload();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
-      <form onSubmit={(e) => void handleCreate(e)} className="flex gap-2">
-        <input
-          aria-label="New folder name"
-          placeholder="New folder name"
-          className={`${inputClass} flex-1`}
-          value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-          maxLength={255}
-        />
-        <button type="submit" className={buttonPrimary} disabled={busy || !newName.trim()}>
-          Create folder
-        </button>
-      </form>
+      <div className="flex gap-2">
+        <form onSubmit={(e) => void handleCreate(e)} className="flex flex-1 gap-2">
+          <input
+            aria-label="New folder name"
+            placeholder="New folder name"
+            className={`${inputClass} flex-1`}
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            maxLength={255}
+          />
+          <button type="submit" className={buttonPrimary} disabled={busy || !newName.trim()}>
+            Create folder
+          </button>
+        </form>
+
+        {/* Browsers only open the file picker from an <input type="file">. Clicking the label
+            clicks the input inside it; sr-only hides the input but keeps it reachable by keyboard. */}
+        <label
+          className={`${buttonSecondary} flex cursor-pointer items-center focus-within:ring-2 focus-within:ring-blue-400 ${
+            busy ? 'pointer-events-none opacity-50' : ''
+          }`}
+        >
+          {busy ? 'Working…' : 'Upload file'}
+          <input
+            type="file"
+            className="sr-only"
+            disabled={busy}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = ''; // so picking the same file again still fires onChange
+              if (file) void handleUpload(file);
+            }}
+          />
+        </label>
+      </div>
 
       {error && (
         <p role="alert" className="text-sm text-red-600">

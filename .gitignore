@@ -11,5 +11,8 @@ coverage/
 infra/.build/
 *.tfstate
 *.tfstate.*
+# Saved plans (terraform plan -out): can contain sensitive values
+*.tfplan
+tfplan
 *.tfvars
 !*.tfvars.example
