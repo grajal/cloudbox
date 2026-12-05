@@ -20,6 +20,7 @@ export const CreateUploadResponse = z.object({
     fields: z.record(z.string(), z.string()),
   }),
 });
+export type CreateUploadResponse = z.infer<typeof CreateUploadResponse>;
 
 // GET /files/{id}/download
 export const DownloadResponse = z.object({

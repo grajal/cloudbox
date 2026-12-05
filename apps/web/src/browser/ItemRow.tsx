@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import type { FormEvent } from 'react';
 import type { Item } from '@cloudbox/shared';
+import type { SubmitEvent } from 'react';
+import { useState } from 'react';
 import { errorText } from '../api/client';
+import { getDownloadUrl } from '../api/files.js';
 import { renameItem } from '../api/items';
 import { buttonPrimary, buttonSecondary, inputClass } from '../ui';
 
@@ -24,7 +25,7 @@ export function ItemRow({ item, onOpen, onChanged }: Props) {
     setEditing(true);
   }
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent) {
     event.preventDefault();
     setBusy(true);
     setError(null);
@@ -36,6 +37,16 @@ export function ItemRow({ item, onOpen, onChanged }: Props) {
       setError(errorText(e));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function download() {
+    setError(null);
+    try {
+      const url = await getDownloadUrl(item.id);
+      window.location.href = url;
+    } catch (e) {
+      setError(errorText(e));
     }
   }
 
@@ -82,6 +93,11 @@ export function ItemRow({ item, onOpen, onChanged }: Props) {
             <button type="button" className={buttonSecondary} onClick={startEditing}>
               Rename
             </button>
+            {item.type === 'FILE' && (
+              <button type="button" className={buttonSecondary} onClick={() => void download()}>
+                Download
+              </button>
+            )}
           </>
         )}
       </div>
