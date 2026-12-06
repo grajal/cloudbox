@@ -43,12 +43,14 @@ resource "aws_s3_bucket_cors_configuration" "files" {
   }
 }
 
-# Safeguard for future multipart uploads (files over 100 MB): parts of an abandoned multipart
-# upload stay in the bucket, invisible but billed, until something aborts it. Our current single
-# presigned POST never creates them, so today this rule has nothing to clean up.
+# Background cleanup S3 runs on its own. A bucket has only one lifecycle configuration, so every
+# rule lives here.
 resource "aws_s3_bucket_lifecycle_configuration" "files" {
   bucket = aws_s3_bucket.files.id
 
+  # Safeguard for future multipart uploads (files over 100 MB): parts of an abandoned multipart
+  # upload stay in the bucket, invisible but billed, until something aborts it. Our current single
+  # presigned POST never creates them, so today this rule has nothing to clean up.
   rule {
     id     = "abort-incomplete-multipart-uploads"
     status = "Enabled"
@@ -57,6 +59,24 @@ resource "aws_s3_bucket_lifecycle_configuration" "files" {
 
     abort_incomplete_multipart_upload {
       days_after_initiation = 7
+    }
+  }
+
+  # The bucket is versioned, so deleting a file only adds a "delete marker" on top: the old bytes
+  # stay underneath as a noncurrent version, still billed. This rule removes them after 3 days
+  # (a short window to recover from a bug of ours), then removes the delete marker left behind.
+  rule {
+    id     = "expire-noncurrent-versions"
+    status = "Enabled"
+
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = 3
+    }
+
+    expiration {
+      expired_object_delete_marker = true
     }
   }
 }
