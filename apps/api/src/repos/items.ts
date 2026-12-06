@@ -1,5 +1,6 @@
 import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
+  DeleteCommand,
   DynamoDBDocumentClient,
   GetCommand,
   PutCommand,
@@ -212,4 +213,27 @@ export async function getReadyFile(sub: string, id: string): Promise<Item | unde
   const record = await getRecord(sub, id);
 
   return record?.status === 'READY' && record.type === 'FILE' ? toItem(record) : undefined;
+}
+
+export async function hasChildren(sub: string, folderId: string): Promise<boolean> {
+  const { Items } = await client.send(
+    new QueryCommand({
+      TableName: tableName(),
+      IndexName: 'GSI1',
+      KeyConditionExpression: 'GSI1PK = :pk',
+      ExpressionAttributeValues: { ':pk': parentKey(sub, folderId) },
+      Limit: 1,
+    }),
+  );
+
+  return (Items?.length ?? 0) > 0;
+}
+
+export async function deleteItem(sub: string, id: string): Promise<void> {
+  await client.send(
+    new DeleteCommand({
+      TableName: tableName(),
+      Key: { PK: userPk(sub), SK: itemSk(id) },
+    }),
+  );
 }
