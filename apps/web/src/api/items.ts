@@ -1,5 +1,5 @@
-import { ItemResponse, ListChildrenResponse } from '@cloudbox/shared';
 import type { Item } from '@cloudbox/shared';
+import { DeleteItemResponse, ItemResponse, ListChildrenResponse } from '@cloudbox/shared';
 import { apiRequest } from './client';
 
 /** Contents of a folder; pass "root" for the top level. Folders come first, then by name. */
@@ -22,4 +22,8 @@ export const renameItem = async (id: string, name: string): Promise<Item> => {
     name,
   });
   return item;
+};
+
+export const deleteItem = async (id: string): Promise<void> => {
+  await apiRequest('DELETE', `/items/${encodeURIComponent(id)}`, DeleteItemResponse);
 };
