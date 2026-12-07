@@ -103,13 +103,14 @@ describe('POST /files', () => {
     expect(put.Item).not.toHaveProperty('GSI1PK');
     expect(put.Item).not.toHaveProperty('GSI1SK');
 
-    // What was signed: exactly this user's object, with the size limit and the declared type.
+    // What was signed: exactly this user's object, with exactly the declared size and type
+    // (S3 rejects any other body size, so the size used for quotas can't be faked).
     expect(createPresignedPost).toHaveBeenCalledWith(
       expect.anything(), // the S3 client
       expect.objectContaining({
         Bucket: 'test-bucket',
         Key: `user-a/${item.id}`,
-        Conditions: expect.arrayContaining([['content-length-range', 1, MAX_FILE_SIZE]]),
+        Conditions: expect.arrayContaining([['content-length-range', 50000, 50000]]),
         Fields: { 'Content-Type': 'image/png' },
         Expires: 300,
       }),

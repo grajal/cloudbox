@@ -13,6 +13,7 @@ const baseHandler = async (event: ApiEvent): Promise<APIGatewayProxyStructuredRe
   const item = await createPendingFile(sub, input);
   const upload = await createUploadPost({
     key: objectKey(sub, item.id),
+    size: input.size,
     contentType: input.contentType,
   });
 
