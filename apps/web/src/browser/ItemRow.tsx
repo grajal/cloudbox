@@ -3,8 +3,8 @@ import type { SubmitEvent } from 'react';
 import { useState } from 'react';
 import { errorText } from '../api/client';
 import { getDownloadUrl } from '../api/files.js';
-import { renameItem } from '../api/items';
-import { buttonPrimary, buttonSecondary, inputClass } from '../ui';
+import { deleteItem, renameItem } from '../api/items';
+import { buttonDanger, buttonPrimary, buttonSecondary, inputClass } from '../ui';
 
 type Props = {
   item: Item;
@@ -47,6 +47,23 @@ export function ItemRow({ item, onOpen, onChanged }: Props) {
       window.location.href = url;
     } catch (e) {
       setError(errorText(e));
+    }
+  }
+
+  async function remove() {
+    // Permanent, with no undo yet (Trash comes later), so ask first.
+    if (!window.confirm(`Delete "${item.name}"? This can't be undone.`)) return;
+
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteItem(item.id);
+      onChanged();
+    } catch (e) {
+      // e.g. "Folder is not empty" (409), straight from the API.
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -98,6 +115,14 @@ export function ItemRow({ item, onOpen, onChanged }: Props) {
                 Download
               </button>
             )}
+            <button
+              type="button"
+              className={buttonDanger}
+              disabled={busy}
+              onClick={() => void remove()}
+            >
+              Delete
+            </button>
           </>
         )}
       </div>

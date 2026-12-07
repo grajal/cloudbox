@@ -38,5 +38,8 @@ export const CreateFolderRequest = z.object({
 // PATCH /items/{id}
 export const RenameItemRequest = z.object({ name: ItemName });
 
+// DELETE /items/{id}: 204, no body
+export const DeleteItemResponse = z.undefined();
+
 export const ItemResponse = z.object({ item: Item });
 export const ListChildrenResponse = z.object({ items: z.array(Item) });

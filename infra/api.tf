@@ -78,6 +78,16 @@ locals {
       object_actions = ["s3:GetObject"]
       bucket_actions = []
     }
+
+    deleteItem = {
+      method         = "DELETE"
+      path           = "/items/{id}"
+      auth           = true
+      table_actions  = ["dynamodb:GetItem", "dynamodb:DeleteItem"]
+      index_actions  = ["dynamodb:Query"]
+      object_actions = ["s3:DeleteObject"]
+      bucket_actions = []
+    }
   }
 
   # Browser origins allowed to call the API (CORS).
@@ -244,7 +254,7 @@ resource "aws_apigatewayv2_api" "main" {
   # CORS: the browser asks permission (preflight) before calling an API on another origin.
   cors_configuration {
     allow_origins = local.web_origins
-    allow_methods = ["GET", "POST", "PATCH"] # widen when we add PUT/DELETE endpoints
+    allow_methods = ["GET", "POST", "PATCH", "DELETE"] # add PUT if an endpoint needs it
     allow_headers = ["authorization", "content-type"]
     max_age       = 3600
   }

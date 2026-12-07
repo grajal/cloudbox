@@ -1,4 +1,10 @@
-import { GetObjectCommand, HeadObjectCommand, NotFound, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  NotFound,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { MAX_FILE_SIZE } from '@cloudbox/shared';
@@ -47,4 +53,13 @@ export async function createDownloadUrl(key: string, fileName: string): Promise<
   });
 
   return getSignedUrl(client, command, { expiresIn: 300 });
+}
+
+export async function deleteObject(key: string): Promise<void> {
+  await client.send(
+    new DeleteObjectCommand({
+      Bucket: bucketName(),
+      Key: key,
+    }),
+  );
 }

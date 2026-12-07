@@ -51,7 +51,7 @@ async function errorMessage(response: Response, fallback: string): Promise<strin
  * so the rest of the app only ever sees data that matches the shared contract.
  */
 export async function apiRequest<T>(
-  method: 'GET' | 'POST' | 'PATCH',
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   path: string,
   schema: Parser<T>,
   body?: unknown,
@@ -74,6 +74,8 @@ export async function apiRequest<T>(
     const message = await errorMessage(response, `Request failed (HTTP ${response.status})`);
     throw new ApiError(response.status, message);
   }
+
+  if (response.status === 204) return schema.parse(undefined);
 
   return schema.parse(await response.json());
 }
