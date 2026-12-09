@@ -29,3 +29,10 @@ export type CreateUploadResponse = z.infer<typeof CreateUploadResponse>;
 export const DownloadResponse = z.object({
   url: z.url(),
 });
+
+// GET /usage: the quota comes from the server, so per-user limits (plans) won't need a UI change.
+export const UsageResponse = z.object({
+  usedBytes: z.int().nonnegative(),
+  quotaBytes: z.int().positive(),
+});
+export type UsageResponse = z.infer<typeof UsageResponse>;
