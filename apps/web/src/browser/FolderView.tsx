@@ -11,11 +11,20 @@ import { useChildren } from './useChildren';
 type Props = {
   folderId: string;
   onOpen: (folder: Item) => void;
+  /** Called after an upload or a delete, so the usage bar can refresh. */
+  onStorageChanged: () => void;
 };
 
 /** One folder's contents plus the "new folder" form. Render it with key={folderId}. */
-export function FolderView({ folderId, onOpen }: Props) {
+export function FolderView({ folderId, onOpen, onStorageChanged }: Props) {
   const { state, reload } = useChildren(folderId);
+
+  // After any change to the list, also refresh the usage (a rename refreshes it needlessly,
+  // but one small extra request keeps this simple).
+  const changed = () => {
+    reload();
+    onStorageChanged();
+  };
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +57,7 @@ export function FolderView({ folderId, onOpen }: Props) {
 
       await uploadToS3(upload, file);
       await completeUpload(item.id);
-      reload();
+      changed();
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -116,7 +125,7 @@ export function FolderView({ folderId, onOpen }: Props) {
         ) : (
           <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
             {state.items.map((item) => (
-              <ItemRow key={item.id} item={item} onOpen={onOpen} onChanged={reload} />
+              <ItemRow key={item.id} item={item} onOpen={onOpen} onChanged={changed} />
             ))}
           </ul>
         ))}

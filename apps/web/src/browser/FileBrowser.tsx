@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { ROOT_ID } from '@cloudbox/shared';
 import { FolderView } from './FolderView';
+import { UsageBar } from './UsageBar';
+import { useUsage } from './useUsage';
 
 type Crumb = { id: string; name: string };
 
@@ -12,9 +14,13 @@ type Crumb = { id: string; name: string };
 export function FileBrowser() {
   const [path, setPath] = useState<Crumb[]>([]); // folders from the top level down to the current one
   const folderId = path.at(-1)?.id ?? ROOT_ID;
+  // Lives here, above the keyed FolderView, so it isn't reloaded on every folder change.
+  const { usage, refresh: refreshUsage } = useUsage();
 
   return (
     <div className="space-y-4">
+      {usage && <UsageBar usage={usage} />}
+
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-sm">
         <button
           type="button"
@@ -51,6 +57,7 @@ export function FileBrowser() {
         key={folderId}
         folderId={folderId}
         onOpen={(folder) => setPath([...path, { id: folder.id, name: folder.name }])}
+        onStorageChanged={refreshUsage}
       />
     </div>
   );
