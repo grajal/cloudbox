@@ -47,7 +47,8 @@ resource "aws_cloudfront_distribution" "web" {
   is_ipv6_enabled     = true
   http_version        = "http2and3"
   default_root_object = "index.html"
-  price_class         = "PriceClass_100" # cheapest edge set: North America + Europe
+  price_class         = "PriceClass_100"    # cheapest edge set: North America + Europe
+  aliases             = [var.custom_domain] # the *.cloudfront.net address keeps working too
 
   origin {
     origin_id                = "web-bucket"
@@ -88,9 +89,13 @@ resource "aws_cloudfront_distribution" "web" {
     }
   }
 
-  # The default *.cloudfront.net certificate. A custom domain would need an ACM certificate instead.
+  # The ACM certificate for the custom domain (certificate.tf). SNI: browsers say which hostname
+  # they want during the TLS handshake, so no dedicated IPs are needed (a dedicated-IP setup costs
+  # $600/month). TLS 1.2 is the oldest version accepted.
   viewer_certificate {
-    cloudfront_default_certificate = true
+    acm_certificate_arn      = aws_acm_certificate_validation.web.certificate_arn
+    ssl_support_method       = "sni-only"
+    minimum_protocol_version = "TLSv1.2_2021"
   }
 }
 
