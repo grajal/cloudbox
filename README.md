@@ -10,35 +10,10 @@ AWS Solutions Architect Associate exam. Everything is defined with Terraform.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    user([Browser])
+![CloudBox AWS serverless architecture](docs/architecture.png)
 
-    subgraph edge [Static site]
-        cf[CloudFront]
-        web[(S3: web app)]
-    end
-
-    subgraph auth [Auth]
-        cognito[Cognito<br/>Managed Login + Google]
-    end
-
-    subgraph api [API]
-        apigw[API Gateway<br/>HTTP API + JWT authorizer]
-        lambdas[Lambda<br/>one function per route]
-        ddb[(DynamoDB<br/>single table)]
-    end
-
-    files[(S3: user files<br/>private, versioned)]
-
-    user -->|HTTPS| cf -->|Origin Access Control| web
-    user -->|OAuth code + PKCE| cognito
-    user -->|JWT access token| apigw --> lambdas
-    apigw -. verifies tokens from .-> cognito
-    lambdas --> ddb
-    lambdas -->|signs presigned URLs,<br/>checks and deletes objects| files
-    user ==>|presigned POST / GET<br/>file bytes never touch Lambda| files
-```
+<sub>Source: [`docs/architecture.drawio`](docs/architecture.drawio) (open it in
+[diagrams.net](https://app.diagrams.net)).</sub>
 
 - **Static site:** the React app is a set of static files in a private S3 bucket. CloudFront serves
   them over HTTPS and is the only thing allowed to read the bucket (Origin Access Control). The
