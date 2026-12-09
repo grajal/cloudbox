@@ -6,7 +6,9 @@ AWS Solutions Architect Associate exam. Everything is defined with Terraform.
 
 **Live:** [cloudbox.jorgegrajal.dev](https://cloudbox.jorgegrajal.dev) (log in with Google)
 
-<!-- TODO: demo GIF -->
+![CloudBox demo: folders, a direct-to-S3 upload, rename, download and delete](docs/demo.gif)
+
+<sub>Recorded from the live app with Playwright and edited with HyperFrames: see [`demo/`](demo/).</sub>
 
 ## Architecture
 

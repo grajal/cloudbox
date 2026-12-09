@@ -1,0 +1,16 @@
+{
+  "name": "cloudbox-demo",
+  "private": true,
+  "description": "Production files for the CloudBox product demo (not part of the app).",
+  "type": "module",
+  "scripts": {
+    "postinstall": "node -e \"require('fs').mkdirSync('video/assets/vendor',{recursive:true});require('fs').copyFileSync('node_modules/gsap/dist/gsap.min.js','video/assets/vendor/gsap.min.js')\"",
+    "login": "node record/login.mjs",
+    "record": "node record/record.mjs"
+  },
+  "devDependencies": {
+    "gsap": "^3.15.0",
+    "hyperframes": "^0.10.28",
+    "playwright": "^1.65.2"
+  }
+}

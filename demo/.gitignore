@@ -1,0 +1,11 @@
+node_modules/
+# Saved login session: contains Cognito tokens
+.auth/
+# Raw Playwright captures and renders (large, regenerated)
+assets/raw/
+renders/
+# GSAP, copied from node_modules by `npm install` (postinstall)
+video/assets/vendor/
+# HyperFrames working files (checks, snapshots, Studio thumbnails)
+video/.hyperframes/
+video/.thumbnails/
