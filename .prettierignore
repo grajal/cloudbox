@@ -1,2 +1,9 @@
 pnpm-lock.yaml
 dist
+# Demo video: generated or third-party files
+demo/.auth
+demo/renders
+demo/video/.hyperframes
+demo/video/.thumbnails
+demo/video/assets/vendor
+demo/video/meta.json

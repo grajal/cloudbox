@@ -14,7 +14,16 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import {
-  ACCOUNT_FILE, APP_URL, CLIPS_DIR, EMAIL_SELECTOR, FILES_DIR, RAW_DIR, SCALE, SEED, STATE_FILE, VIEWPORT,
+  ACCOUNT_FILE,
+  APP_URL,
+  CLIPS_DIR,
+  EMAIL_SELECTOR,
+  FILES_DIR,
+  RAW_DIR,
+  SCALE,
+  SEED,
+  STATE_FILE,
+  VIEWPORT,
 } from './config.mjs';
 
 if (!existsSync(STATE_FILE)) throw new Error('No saved session: run `npm run login` first.');
@@ -37,9 +46,11 @@ const cdp = await context.newCDPSession(page);
 const pause = (ms) => page.waitForTimeout(ms);
 const row = (name) => page.locator('li').filter({ hasText: name });
 const rowNames = async () =>
-  page.locator('ul > li').evaluateAll((lis) =>
-    lis.map((li) => (li.querySelector('button.flex-1, span.flex-1')?.textContent ?? '').trim()),
-  );
+  page
+    .locator('ul > li')
+    .evaluateAll((lis) =>
+      lis.map((li) => (li.querySelector('button.flex-1, span.flex-1')?.textContent ?? '').trim()),
+    );
 
 let mouse = { x: VIEWPORT.width / 2, y: VIEWPORT.height - 60 };
 
@@ -141,8 +152,10 @@ async function startClip(name) {
   await mkdir(framesDir, { recursive: true });
   frames = [];
   await cdp.send('Page.startScreencast', {
-    format: 'jpeg', quality: 92,
-    maxWidth: VIEWPORT.width * SCALE, maxHeight: VIEWPORT.height * SCALE,
+    format: 'jpeg',
+    quality: 92,
+    maxWidth: VIEWPORT.width * SCALE,
+    maxHeight: VIEWPORT.height * SCALE,
   });
   await page.mouse.move(mouse.x + 1, mouse.y); // forces a first frame
   await pause(300);
@@ -163,9 +176,28 @@ async function stopClip(name) {
   await mkdir(CLIPS_DIR, { recursive: true });
   const out = path.join(CLIPS_DIR, `${name}.mp4`);
   execFileSync('ffmpeg', [
-    '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', listFile,
-    '-vf', `scale=${VIEWPORT.width * SCALE}:${VIEWPORT.height * SCALE}:flags=lanczos,fps=30,format=yuv420p`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '14',
-    '-g', '30', '-movflags', '+faststart', out, // keyframe every 1 s: fast seeking in the Studio
+    '-y',
+    '-loglevel',
+    'error',
+    '-f',
+    'concat',
+    '-safe',
+    '0',
+    '-i',
+    listFile,
+    '-vf',
+    `scale=${VIEWPORT.width * SCALE}:${VIEWPORT.height * SCALE}:flags=lanczos,fps=30,format=yuv420p`,
+    '-c:v',
+    'libx264',
+    '-preset',
+    'slow',
+    '-crf',
+    '14',
+    '-g',
+    '30',
+    '-movflags',
+    '+faststart',
+    out, // keyframe every 1 s: fast seeking in the Studio
   ]);
   console.log(`  ${name}.mp4  (${frames.length} frames, ${(end - frames[0].t).toFixed(1)} s)`);
 }
@@ -273,19 +305,27 @@ function pointerOverlay() {
       'fill="#0f172a" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
     document.documentElement.appendChild(el);
     const ring = el.querySelector('[data-ring]');
-    addEventListener('mousemove', (e) => {
-      el.style.transform = `translate(${e.clientX}px,${e.clientY}px)`;
-    }, true);
-    addEventListener('mousedown', () => {
-      ring.style.transition = 'none';
-      ring.style.transform = 'scale(.4)';
-      ring.style.opacity = '1';
-      requestAnimationFrame(() => {
-        ring.style.transition = 'transform .35s ease-out,opacity .45s ease-out';
-        ring.style.transform = 'scale(1.4)';
-        ring.style.opacity = '0';
-      });
-    }, true);
+    addEventListener(
+      'mousemove',
+      (e) => {
+        el.style.transform = `translate(${e.clientX}px,${e.clientY}px)`;
+      },
+      true,
+    );
+    addEventListener(
+      'mousedown',
+      () => {
+        ring.style.transition = 'none';
+        ring.style.transform = 'scale(.4)';
+        ring.style.opacity = '1';
+        requestAnimationFrame(() => {
+          ring.style.transition = 'transform .35s ease-out,opacity .45s ease-out';
+          ring.style.transform = 'scale(1.4)';
+          ring.style.opacity = '0';
+        });
+      },
+      true,
+    );
   };
   if (document.documentElement) install();
   else addEventListener('DOMContentLoaded', install);
