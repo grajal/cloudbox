@@ -4,7 +4,9 @@ A personal cloud file storage app (sign in, upload, organize, download and delet
 built on a serverless AWS architecture as a hands-on learning project after the
 AWS Solutions Architect Associate exam. Everything is defined with Terraform.
 
-<!-- TODO: demo GIF and live link, once the custom domain is set up -->
+**Live:** [cloudbox.jorgegrajal.dev](https://cloudbox.jorgegrajal.dev) (sign-up is invite-only for now)
+
+<!-- TODO: demo GIF -->
 
 ## Architecture
 
@@ -39,7 +41,9 @@ flowchart LR
 ```
 
 - **Static site:** the React app is a set of static files in a private S3 bucket. CloudFront serves
-  them over HTTPS and is the only thing allowed to read the bucket (Origin Access Control).
+  them over HTTPS and is the only thing allowed to read the bucket (Origin Access Control). The
+  custom domain uses a free ACM certificate; its DNS records live in Cloudflare as "DNS only"
+  CNAMEs, so CloudFront stays the only CDN.
 - **Auth:** Cognito Managed Login (OAuth 2.0 authorization code flow with PKCE). Sign-up is
   invite-only for now, and TOTP MFA is optional.
 - **API:** an API Gateway HTTP API validates the Cognito JWT on every request before any code
@@ -160,6 +164,14 @@ pnpm deploy:web                            # build the SPA and publish it to S3 
 
 Sign-up is invite-only: create users in the Cognito console (or with
 `aws cognito-idp admin-create-user`). Terraform state is local for now.
+
+**Custom domain.** Set `custom_domain` in Terraform. DNS is managed outside AWS, so two CNAME
+records are added by hand at your DNS provider, without any proxy (in Cloudflare: "DNS only"):
+
+1. Create the certificate first (`terraform apply -target=aws_acm_certificate.web`) and add the
+   record from the `certificate_validation_record` output. ACM validates the certificate with
+   it, and renews it with it every year, so it stays forever. Then run the full apply.
+2. Your domain → the `cloudfront_domain_name` output.
 
 ## Roadmap
 
