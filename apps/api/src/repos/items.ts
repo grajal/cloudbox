@@ -1,13 +1,18 @@
-import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import {
+  ConditionalCheckFailedException,
+  DynamoDBClient,
+  TransactionCanceledException,
+} from '@aws-sdk/client-dynamodb';
 import {
   DeleteCommand,
   DynamoDBDocumentClient,
   GetCommand,
   PutCommand,
   QueryCommand,
+  TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
-import { Item, ItemType, ROOT_ID } from '@cloudbox/shared';
+import { Item, ItemType, QUOTA_BYTES, ROOT_ID } from '@cloudbox/shared';
 import { randomUUID } from 'node:crypto';
 import { HttpError } from '../lib/errors.js';
 
@@ -23,6 +28,7 @@ const tableName = (): string => {
 
 const userPk = (sub: string): string => `USER#${sub}`;
 const itemSk = (id: string): string => `ITEM#${id}`;
+const usageSk = 'USAGE';
 const parentKey = (sub: string, parentId: string): string => `USER#${sub}#PARENT#${parentId}`;
 const listSortKey = (type: Item['type'], name: string): string =>
   `${type === 'FOLDER' ? '1' : '2'}#${name.toLowerCase()}`;
@@ -181,30 +187,65 @@ export async function renameItem(sub: string, id: string, name: string): Promise
   }
 }
 
+/**
+ * Marks a pending file READY and adds its size to the caller's usage, in one transaction:
+ * both happen or neither does. 409 if it was already completed, 413 if it doesn't fit the quota.
+ */
 export async function markFileReady(sub: string, item: Item): Promise<Item> {
+  const now = new Date().toISOString();
+  const size = item.size ?? 0;
+
   try {
-    const { Attributes } = await client.send(
-      new UpdateCommand({
-        TableName: tableName(),
-        Key: { PK: userPk(sub), SK: itemSk(item.id) },
-        UpdateExpression: 'SET #status = :ready, updatedAt = :now, GSI1PK = :pk, GSI1SK = :sk',
-        ConditionExpression: '#status = :pending',
-        ExpressionAttributeNames: { '#status': 'status' },
-        ExpressionAttributeValues: {
-          ':ready': 'READY',
-          ':pending': 'PENDING',
-          ':now': new Date().toISOString(),
-          ':pk': parentKey(sub, item.parentId),
-          ':sk': listSortKey('FILE', item.name),
-        },
-        ReturnValues: 'ALL_NEW',
+    await client.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          // [0] The file: update the file to READY state
+          {
+            Update: {
+              TableName: tableName(),
+              Key: { PK: userPk(sub), SK: itemSk(item.id) },
+              UpdateExpression:
+                'SET #status = :ready, updatedAt = :now, GSI1PK = :pk, GSI1SK = :sk',
+              ConditionExpression: '#status = :pending',
+              ExpressionAttributeNames: { '#status': 'status' },
+              ExpressionAttributeValues: {
+                ':ready': 'READY',
+                ':pending': 'PENDING',
+                ':now': now,
+                ':pk': parentKey(sub, item.parentId),
+                ':sk': listSortKey('FILE', item.name),
+              },
+            },
+          },
+
+          // [1] The usage: add the size, only if it still fits. Condition expressions can't do
+          //     arithmetic (usedBytes + size <= quota), so the limit is computed here instead.
+          //     ADD creates the row (from 0) on the user's first upload.
+          {
+            Update: {
+              TableName: tableName(),
+              Key: { PK: userPk(sub), SK: usageSk },
+              UpdateExpression: 'ADD usedBytes :size',
+              ConditionExpression: 'attribute_not_exists(usedBytes) OR usedBytes <= :max',
+              ExpressionAttributeValues: { ':size': size, ':max': QUOTA_BYTES - size },
+            },
+          },
+        ],
       }),
     );
 
-    return toItem(Attributes as ItemRecord);
+    return { ...item, updatedAt: now };
   } catch (e) {
-    if (e instanceof ConditionalCheckFailedException)
-      throw new HttpError(409, 'Upload already completed');
+    // CancellationReasons is in the same order as TransactItems.
+    if (e instanceof TransactionCanceledException) {
+      const [file, usage] = e.CancellationReasons ?? [];
+      if (file?.Code === 'ConditionalCheckFailed') {
+        throw new HttpError(409, 'Upload already completed');
+      }
+      if (usage?.Code === 'ConditionalCheckFailed') {
+        throw new HttpError(413, 'Storage quota exceeded');
+      }
+    }
     throw e;
   }
 }
@@ -229,11 +270,61 @@ export async function hasChildren(sub: string, folderId: string): Promise<boolea
   return (Items?.length ?? 0) > 0;
 }
 
+/**
+ * Deletes an item's row. For a READY file it also gives its size back to the caller's usage, in
+ * one transaction: deleting the row without subtracting would lose that quota for good.
+ */
 export async function deleteItem(sub: string, id: string): Promise<void> {
-  await client.send(
-    new DeleteCommand({
+  const key = { PK: userPk(sub), SK: itemSk(id) };
+
+  const record = await getRecord(sub, id);
+  if (!record) return; // already gone: nothing to do (idempotent)
+
+  // A folder or a PENDING file was never counted: a plain delete is enough.
+  if (record.status !== 'READY') {
+    await client.send(new DeleteCommand({ TableName: tableName(), Key: key }));
+    return;
+  }
+
+  try {
+    await client.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          // The condition makes a second, concurrent delete (a double click) fail here instead
+          // of subtracting the size twice.
+          {
+            Delete: {
+              TableName: tableName(),
+              Key: key,
+              ConditionExpression: 'attribute_exists(PK)',
+            },
+          },
+          {
+            Update: {
+              TableName: tableName(),
+              Key: { PK: userPk(sub), SK: usageSk },
+              UpdateExpression: 'ADD usedBytes :size', // ADD with a negative number subtracts
+              ExpressionAttributeValues: { ':size': -(record.size ?? 0) },
+            },
+          },
+        ],
+      }),
+    );
+  } catch (e) {
+    // The row was deleted by someone else in the meantime: it's gone, which is what we wanted.
+    const [row] = e instanceof TransactionCanceledException ? (e.CancellationReasons ?? []) : [];
+    if (row?.Code === 'ConditionalCheckFailed') return;
+    throw e;
+  }
+}
+
+export async function getUsage(sub: string): Promise<number> {
+  const { Item } = await client.send(
+    new GetCommand({
       TableName: tableName(),
-      Key: { PK: userPk(sub), SK: itemSk(id) },
+      Key: { PK: userPk(sub), SK: usageSk },
     }),
   );
+
+  return (Item?.usedBytes as number | undefined) ?? 0;
 }

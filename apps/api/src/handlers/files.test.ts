@@ -1,17 +1,24 @@
-import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
-import { GetObjectCommand, HeadObjectCommand, NotFound, S3Client } from '@aws-sdk/client-s3';
+import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  NotFound,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import {
+  DeleteCommand,
   DynamoDBDocumentClient,
   GetCommand,
   PutCommand,
-  UpdateCommand,
+  TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 // Because of vi.mock below, this import is the fake function, not the real one.
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { MAX_FILE_SIZE } from '@cloudbox/shared';
+import { MAX_FILE_SIZE, QUOTA_BYTES } from '@cloudbox/shared';
 import { apiEvent, context } from '../testing/events.js';
 import { handler as completeUpload } from './completeUpload.js';
 import { handler as createUpload } from './createUpload.js';
@@ -54,6 +61,16 @@ const upload = (overrides: Record<string, unknown> = {}) => ({
 });
 
 const bodyOf = (res: { body?: string }) => JSON.parse(res.body ?? '');
+
+const USAGE_KEY = { PK: 'USER#user-a', SK: 'USAGE' };
+
+// What DynamoDB throws when a condition in a transaction fails: one reason per item, in order.
+const cancelled = (...codes: string[]) =>
+  new TransactionCanceledException({
+    message: 'Transaction cancelled',
+    $metadata: {},
+    CancellationReasons: codes.map((Code) => ({ Code })),
+  });
 
 beforeEach(() => {
   ddb.reset();
@@ -152,6 +169,31 @@ describe('POST /files', () => {
     expect(createPresignedPost).not.toHaveBeenCalled();
   });
 
+  it('answers 413 when the file would go over the quota, before saving or signing', async () => {
+    ddb.on(GetCommand, { Key: USAGE_KEY }).resolves({ Item: { usedBytes: QUOTA_BYTES - 1000 } });
+
+    const res = await createUpload(
+      apiEvent({ sub: 'user-a', body: upload({ size: 1001 }) }),
+      context,
+    );
+
+    expect(res.statusCode).toBe(413);
+    expect(bodyOf(res).message).toBe('Storage quota exceeded');
+    expect(ddb.commandCalls(PutCommand)).toHaveLength(0);
+    expect(createPresignedPost).not.toHaveBeenCalled();
+  });
+
+  it('accepts a file that exactly fills the quota', async () => {
+    ddb.on(GetCommand, { Key: USAGE_KEY }).resolves({ Item: { usedBytes: QUOTA_BYTES - 1000 } });
+
+    const res = await createUpload(
+      apiEvent({ sub: 'user-a', body: upload({ size: 1000 }) }),
+      context,
+    );
+
+    expect(res.statusCode).toBe(201);
+  });
+
   it('answers 401 when the token has no subject', async () => {
     const res = await createUpload(apiEvent({ body: upload() }), context);
 
@@ -168,17 +210,12 @@ describe('POST /files/{id}/complete', () => {
   beforeEach(() => {
     ddb.on(GetCommand).resolves({ Item: pendingRecord });
     s3.on(HeadObjectCommand).resolves({ ContentLength: 1024 });
-    ddb.on(UpdateCommand).resolves({
-      Attributes: {
-        ...pendingRecord,
-        status: 'READY',
-        GSI1PK: 'USER#user-a#PARENT#root',
-        GSI1SK: '2#photo.png',
-      },
-    });
+    ddb.on(TransactWriteCommand).resolves({});
+    ddb.on(DeleteCommand).resolves({});
+    s3.on(DeleteObjectCommand).resolves({});
   });
 
-  it('checks the object in S3, then marks the file READY and adds the index keys', async () => {
+  it('checks the object in S3, then marks the file READY and counts its size, atomically', async () => {
     const res = await complete('user-a');
 
     expect(res.statusCode).toBe(200);
@@ -190,17 +227,29 @@ describe('POST /files/{id}/complete', () => {
     const head = s3.commandCalls(HeadObjectCommand)[0]!.args[0].input;
     expect(head).toEqual({ Bucket: 'test-bucket', Key: `user-a/${FILE_ID}` });
 
-    // One atomic update: only if still PENDING, and it adds the keys that put it in the index.
-    const update = ddb.commandCalls(UpdateCommand)[0]!.args[0].input;
-    expect(update.Key).toEqual({ PK: 'USER#user-a', SK: `ITEM#${FILE_ID}` });
-    expect(update.ConditionExpression).toBe('#status = :pending');
-    expect(update.ExpressionAttributeValues).toMatchObject({
+    // One transaction with two updates: both happen or neither does.
+    const [file, usage] = ddb.commandCalls(TransactWriteCommand)[0]!.args[0].input.TransactItems!;
+
+    // [0] The file: only if still PENDING, and it adds the keys that put it in the index.
+    expect(file!.Update!.Key).toEqual({ PK: 'USER#user-a', SK: `ITEM#${FILE_ID}` });
+    expect(file!.Update!.ConditionExpression).toBe('#status = :pending');
+    expect(file!.Update!.ExpressionAttributeValues).toMatchObject({
       ':ready': 'READY',
       ':pending': 'PENDING',
       ':pk': 'USER#user-a#PARENT#root',
       ':sk': '2#photo.png',
     });
-    expect(update.ReturnValues).toBe('ALL_NEW');
+
+    // [1] The usage: add the size, only if what is already used leaves room for it.
+    expect(usage!.Update!.Key).toEqual(USAGE_KEY);
+    expect(usage!.Update!.UpdateExpression).toBe('ADD usedBytes :size');
+    expect(usage!.Update!.ConditionExpression).toBe(
+      'attribute_not_exists(usedBytes) OR usedBytes <= :max',
+    );
+    expect(usage!.Update!.ExpressionAttributeValues).toEqual({
+      ':size': 1024,
+      ':max': QUOTA_BYTES - 1024,
+    });
   });
 
   it('answers 409 when nothing was uploaded to S3, without touching the record', async () => {
@@ -209,18 +258,37 @@ describe('POST /files/{id}/complete', () => {
     const res = await complete('user-a');
 
     expect(res.statusCode).toBe(409);
-    expect(ddb.commandCalls(UpdateCommand)).toHaveLength(0);
+    expect(ddb.commandCalls(TransactWriteCommand)).toHaveLength(0);
   });
 
-  it('answers 409 when the upload was already completed', async () => {
-    ddb
-      .on(UpdateCommand)
-      .rejects(new ConditionalCheckFailedException({ message: 'not pending', $metadata: {} }));
+  it('answers 409 when the upload was already completed, and deletes nothing', async () => {
+    ddb.on(TransactWriteCommand).rejects(cancelled('ConditionalCheckFailed', 'None'));
 
     const res = await complete('user-a');
 
     expect(res.statusCode).toBe(409);
     expect(bodyOf(res).message).toBe('Upload already completed');
+    expect(s3.commandCalls(DeleteObjectCommand)).toHaveLength(0);
+    expect(ddb.commandCalls(DeleteCommand)).toHaveLength(0);
+  });
+
+  it('answers 413 over the quota, and removes the uploaded bytes and the pending row', async () => {
+    ddb.on(TransactWriteCommand).rejects(cancelled('None', 'ConditionalCheckFailed'));
+
+    const res = await complete('user-a');
+
+    expect(res.statusCode).toBe(413);
+    expect(bodyOf(res).message).toBe('Storage quota exceeded');
+
+    // Nothing left behind: no billed orphan in S3, no stuck PENDING row.
+    expect(s3.commandCalls(DeleteObjectCommand)[0]!.args[0].input).toEqual({
+      Bucket: 'test-bucket',
+      Key: `user-a/${FILE_ID}`,
+    });
+    expect(ddb.commandCalls(DeleteCommand)[0]!.args[0].input.Key).toEqual({
+      PK: 'USER#user-a',
+      SK: `ITEM#${FILE_ID}`,
+    });
   });
 
   it('answers 404 for a folder, or a file that is not the caller’s, before calling S3', async () => {
@@ -233,7 +301,7 @@ describe('POST /files/{id}/complete', () => {
     expect((await complete('user-b')).statusCode).toBe(404);
 
     expect(s3.commandCalls(HeadObjectCommand)).toHaveLength(0);
-    expect(ddb.commandCalls(UpdateCommand)).toHaveLength(0);
+    expect(ddb.commandCalls(TransactWriteCommand)).toHaveLength(0);
   });
 
   it('rejects an id that is not a UUID with 400', async () => {
