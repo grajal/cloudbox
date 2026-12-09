@@ -177,4 +177,26 @@ records are added by hand at your DNS provider, without any proxy (in Cloudflare
 
 ## What I learned
 
-<!-- TODO: written by me, in my own words -->
+This project was a hands-on way to learn AWS through practice rather than theory. I learned:
+
+- How an IAM role's **trust policy** (who can assume it) differs from its **permissions policy**
+  (what it can do), and how to give each Lambda function only the permissions it needs.
+- How to deploy a static website with S3 and CloudFront.
+- How to build my first serverless architecture with an API Gateway HTTP API and Lambda functions.
+- How to use the AWS SDK to integrate AWS services into my application.
+- How Terraform makes it easier to version and share infrastructure.
+
+Some lessons from building CloudBox:
+
+- **File bytes shouldn't go through Lambda.** API Gateway accepts at most 10 MB per request, so
+  uploads and downloads go straight between the browser and S3 with presigned URLs. The API only
+  signs them, and the signed policy fixes the exact file size, so the client can't change it.
+- **Deleting a file doesn't always free space.** In a versioned bucket, a delete only adds a
+  "delete marker", and the old bytes stay (and are billed) as a noncurrent version. A lifecycle
+  rule cleans them up.
+- **Checking a quota before an upload isn't enough.** Two uploads can pass the check at the same
+  time. The real check happens when the upload completes, in a DynamoDB transaction with a
+  condition, so the usage counter can never go over the limit.
+
+To sum up, it was a perfect hands-on project to get started with AWS and use some of its most
+important services.
