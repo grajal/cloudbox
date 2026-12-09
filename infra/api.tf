@@ -6,6 +6,8 @@ locals {
   #
   # table_actions / index_actions: the DynamoDB permissions this function gets, and nothing more.
   # object_actions: S3 permissions on the files (bucket/*). bucket_actions: on the bucket itself.
+  # Transactions (TransactWriteItems) need no action of their own: each Update/Delete inside one
+  # is checked against UpdateItem/DeleteItem.
   functions = {
     health = {
       method         = "GET"
@@ -63,9 +65,9 @@ locals {
       method         = "POST"
       path           = "/files/{id}/complete"
       auth           = true
-      table_actions  = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
+      table_actions  = ["dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"] # delete: cleanup when over quota
       index_actions  = []
-      object_actions = ["s3:GetObject"]
+      object_actions = ["s3:GetObject", "s3:DeleteObject"]
       bucket_actions = ["s3:ListBucket"]
     }
 
@@ -83,7 +85,7 @@ locals {
       method         = "DELETE"
       path           = "/items/{id}"
       auth           = true
-      table_actions  = ["dynamodb:GetItem", "dynamodb:DeleteItem"]
+      table_actions  = ["dynamodb:GetItem", "dynamodb:DeleteItem", "dynamodb:UpdateItem"] # update: give the size back
       index_actions  = ["dynamodb:Query"]
       object_actions = ["s3:DeleteObject"]
       bucket_actions = []
