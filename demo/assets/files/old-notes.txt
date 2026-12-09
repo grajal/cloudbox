@@ -1,0 +1,5 @@
+Meeting notes (draft)
+
+- Move file storage to S3
+- Add Google sign-in
+- Write the README
