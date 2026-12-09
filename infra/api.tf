@@ -90,6 +90,16 @@ locals {
       object_actions = ["s3:DeleteObject"]
       bucket_actions = []
     }
+
+    usage = {
+      method         = "GET"
+      path           = "/usage"
+      auth           = true
+      table_actions  = ["dynamodb:GetItem"] # read the caller's usage row
+      index_actions  = []
+      object_actions = []
+      bucket_actions = []
+    }
   }
 
   # Browser origins allowed to call the API (CORS).
