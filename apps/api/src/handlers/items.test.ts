@@ -1,9 +1,11 @@
+import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import { DeleteObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import {
   DeleteCommand,
   DynamoDBDocumentClient,
   GetCommand,
   QueryCommand,
+  TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -50,6 +52,10 @@ describe('DELETE /items/{id}', () => {
       deletes.push('dynamodb');
       return {};
     });
+    ddb.on(TransactWriteCommand).callsFake(() => {
+      deletes.push('dynamodb');
+      return {};
+    });
     s3.on(DeleteObjectCommand).callsFake(() => {
       deletes.push('s3');
       return {};
@@ -59,7 +65,7 @@ describe('DELETE /items/{id}', () => {
     process.env.BUCKET_NAME = 'test-bucket';
   });
 
-  it('deletes a file from S3 first, then its row, and answers 204 with no body', async () => {
+  it('deletes a file from S3 first, then its row and its usage, and answers 204', async () => {
     ddb.on(GetCommand).resolves({ Item: record(FILE_ID, 'FILE') });
 
     const res = await remove('user-a');
@@ -74,10 +80,42 @@ describe('DELETE /items/{id}', () => {
       Bucket: 'test-bucket',
       Key: `user-a/${FILE_ID}`,
     });
-    expect(ddb.commandCalls(DeleteCommand)[0]!.args[0].input).toEqual({
+
+    // One transaction: delete the row (only if it is still there) and give its size back.
+    const [row, usage] = ddb.commandCalls(TransactWriteCommand)[0]!.args[0].input.TransactItems!;
+    expect(row!.Delete).toEqual({
       TableName: 'test-table',
       Key: { PK: 'USER#user-a', SK: `ITEM#${FILE_ID}` },
+      ConditionExpression: 'attribute_exists(PK)',
     });
+    expect(usage!.Update).toMatchObject({
+      Key: { PK: 'USER#user-a', SK: 'USAGE' },
+      UpdateExpression: 'ADD usedBytes :size',
+      ExpressionAttributeValues: { ':size': -1024 },
+    });
+  });
+
+  it('deletes a pending file without touching the usage (it was never counted)', async () => {
+    ddb.on(GetCommand).resolves({ Item: { ...record(FILE_ID, 'FILE'), status: 'PENDING' } });
+
+    expect((await remove('user-a')).statusCode).toBe(204);
+    expect(deletes).toEqual(['s3', 'dynamodb']);
+    expect(ddb.commandCalls(DeleteCommand)).toHaveLength(1);
+    expect(ddb.commandCalls(TransactWriteCommand)).toHaveLength(0);
+  });
+
+  it('answers 204 when a concurrent delete removed the row first, without subtracting twice', async () => {
+    ddb.on(GetCommand).resolves({ Item: record(FILE_ID, 'FILE') });
+    ddb.on(TransactWriteCommand).rejects(
+      new TransactionCanceledException({
+        message: 'Transaction cancelled',
+        $metadata: {},
+        CancellationReasons: [{ Code: 'ConditionalCheckFailed' }, { Code: 'None' }],
+      }),
+    );
+
+    // The whole transaction was cancelled, so the size was not given back a second time.
+    expect((await remove('user-a')).statusCode).toBe(204);
   });
 
   it('keeps the row when the S3 delete fails, so the user can retry', async () => {
@@ -85,7 +123,7 @@ describe('DELETE /items/{id}', () => {
     s3.on(DeleteObjectCommand).rejects(new Error('S3 is down'));
 
     expect((await remove('user-a')).statusCode).toBe(500);
-    expect(ddb.commandCalls(DeleteCommand)).toHaveLength(0);
+    expect(deletes).toEqual([]);
   });
 
   it('deletes an empty folder without touching S3', async () => {

@@ -32,7 +32,7 @@ pnpm deploy:web        # build the web app and publish it to S3 + CloudFront (ne
 - [x] 3. API Gateway + first deployed Lambda
 - [x] 4. Folders & file metadata (DynamoDB)
 - [x] 5. Upload/download (S3 presigned URLs)
-- [ ] 6. Storage quotas
+- [x] 6. Storage quotas
 - [ ] 7. Thumbnails (S3 events → EventBridge → SQS → Lambda)
 - [ ] 8. Trash & versioning
 - [ ] 9. Share links

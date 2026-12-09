@@ -4,6 +4,9 @@ import { Item, ItemName, ParentId, ROOT_ID } from './items.js';
 // 100 MB max file size to upload
 export const MAX_FILE_SIZE = 100 * 1024 * 1024;
 
+// 1 GB of storage per user
+export const QUOTA_BYTES = 1024 ** 3;
+
 // POST /files
 export const CreateUploadRequest = z.object({
   name: ItemName,
@@ -26,3 +29,10 @@ export type CreateUploadResponse = z.infer<typeof CreateUploadResponse>;
 export const DownloadResponse = z.object({
   url: z.url(),
 });
+
+// GET /usage: the quota comes from the server, so per-user limits (plans) won't need a UI change.
+export const UsageResponse = z.object({
+  usedBytes: z.int().nonnegative(),
+  quotaBytes: z.int().positive(),
+});
+export type UsageResponse = z.infer<typeof UsageResponse>;
