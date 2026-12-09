@@ -62,7 +62,8 @@ resource "aws_cognito_user_pool_client" "web" {
   allowed_oauth_flows_user_pool_client = true
   allowed_oauth_flows                  = ["code"]
   allowed_oauth_scopes                 = ["openid", "email", "profile"]
-  supported_identity_providers         = ["COGNITO"] # add "Google" here when we federate later
+  # Email/password users, plus "Continue with Google" on the Managed Login page (google.tf).
+  supported_identity_providers = ["COGNITO", aws_cognito_identity_provider.google.provider_name]
 
   # Cognito only redirects to URLs on these lists: localhost for development, the CloudFront
   # address and the custom domain.

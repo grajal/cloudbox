@@ -33,3 +33,9 @@ variable "custom_domain" {
   type        = string
   default     = "cloudbox.jorgegrajal.dev"
 }
+
+variable "google_client_id" {
+  description = "OAuth client ID of the Google Cloud project used for \"Log in with Google\" (public, not a secret)."
+  type        = string
+  default     = "853122843984-7hidr2unouqfeprqdjphm7qr2r6kk8a2.apps.googleusercontent.com"
+}
