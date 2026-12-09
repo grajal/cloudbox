@@ -103,7 +103,11 @@ locals {
   }
 
   # Browser origins allowed to call the API (CORS).
-  web_origins = ["http://localhost:5173", "https://${aws_cloudfront_distribution.web.domain_name}"]
+  web_origins = [
+    "http://localhost:5173",
+    "https://${aws_cloudfront_distribution.web.domain_name}",
+    "https://${var.custom_domain}",
+  ]
 }
 
 # ---------- Lambda functions ----------

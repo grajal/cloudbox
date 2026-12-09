@@ -64,9 +64,16 @@ resource "aws_cognito_user_pool_client" "web" {
   allowed_oauth_scopes                 = ["openid", "email", "profile"]
   supported_identity_providers         = ["COGNITO"] # add "Google" here when we federate later
 
-  # Cognito only redirects to URLs on these lists: localhost for development plus the CloudFront site.
-  callback_urls = concat(var.callback_urls, ["https://${aws_cloudfront_distribution.web.domain_name}/callback"])
-  logout_urls   = concat(var.logout_urls, ["https://${aws_cloudfront_distribution.web.domain_name}/"])
+  # Cognito only redirects to URLs on these lists: localhost for development, the CloudFront
+  # address and the custom domain.
+  callback_urls = concat(var.callback_urls, [
+    "https://${aws_cloudfront_distribution.web.domain_name}/callback",
+    "https://${var.custom_domain}/callback",
+  ])
+  logout_urls = concat(var.logout_urls, [
+    "https://${aws_cloudfront_distribution.web.domain_name}/",
+    "https://${var.custom_domain}/",
+  ])
 
   # Only the refresh-token grant is enabled; password flows are not needed with Managed Login.
   explicit_auth_flows = ["ALLOW_REFRESH_TOKEN_AUTH"]

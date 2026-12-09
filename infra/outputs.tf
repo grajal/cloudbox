@@ -22,7 +22,12 @@ output "issuer_url" {
 
 output "site_url" {
   description = "Public URL of the web app."
-  value       = "https://${aws_cloudfront_distribution.web.domain_name}"
+  value       = "https://${var.custom_domain}"
+}
+
+output "cloudfront_domain_name" {
+  description = "Target of the custom domain's CNAME in Cloudflare (DNS only)."
+  value       = aws_cloudfront_distribution.web.domain_name
 }
 
 output "web_bucket_name" {
@@ -48,4 +53,13 @@ output "table_name" {
 output "files_bucket_name" {
   description = "S3 bucket that holds the files of the users of the app"
   value       = aws_s3_bucket.files.id
+}
+
+output "certificate_validation_record" {
+  description = "CNAME to add in Cloudflare (DNS only) so ACM can validate and renew the certificate."
+  value = [for o in aws_acm_certificate.web.domain_validation_options : {
+    name  = o.resource_record_name
+    type  = o.resource_record_type
+    value = o.resource_record_value
+  }]
 }

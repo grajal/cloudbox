@@ -38,3 +38,19 @@ provider "aws" {
     }
   }
 }
+
+# A second AWS provider, pinned to us-east-1: CloudFront only accepts ACM certificates from that
+# region, whatever region the rest of CloudBox uses. Resources opt in with `provider = aws.us_east_1`.
+provider "aws" {
+  alias   = "us_east_1"
+  region  = "us-east-1"
+  profile = var.aws_profile
+
+  default_tags {
+    tags = {
+      Project     = "cloudbox"
+      Environment = var.environment
+      ManagedBy   = "terraform"
+    }
+  }
+}

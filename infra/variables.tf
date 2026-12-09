@@ -27,3 +27,9 @@ variable "logout_urls" {
   type        = list(string)
   default     = ["http://localhost:5173/"]
 }
+
+variable "custom_domain" {
+  description = "Public hostname for the web app. Its DNS is managed by hand in Cloudflare."
+  type        = string
+  default     = "cloudbox.jorgegrajal.dev"
+}
