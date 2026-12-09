@@ -4,7 +4,7 @@ A personal cloud file storage app (sign in, upload, organize, download and delet
 built on a serverless AWS architecture as a hands-on learning project after the
 AWS Solutions Architect Associate exam. Everything is defined with Terraform.
 
-**Live:** [cloudbox.jorgegrajal.dev](https://cloudbox.jorgegrajal.dev) (sign-up is invite-only for now)
+**Live:** [cloudbox.jorgegrajal.dev](https://cloudbox.jorgegrajal.dev) (log in with Google)
 
 <!-- TODO: demo GIF -->
 
@@ -20,7 +20,7 @@ flowchart LR
     end
 
     subgraph auth [Auth]
-        cognito[Cognito<br/>Managed Login]
+        cognito[Cognito<br/>Managed Login + Google]
     end
 
     subgraph api [API]
@@ -44,8 +44,9 @@ flowchart LR
   them over HTTPS and is the only thing allowed to read the bucket (Origin Access Control). The
   custom domain uses a free ACM certificate; its DNS records live in Cloudflare as "DNS only"
   CNAMEs, so CloudFront stays the only CDN.
-- **Auth:** Cognito Managed Login (OAuth 2.0 authorization code flow with PKCE). Sign-up is
-  invite-only for now, and TOTP MFA is optional.
+- **Auth:** Cognito Managed Login (OAuth 2.0 authorization code flow with PKCE), with
+  **"Continue with Google"** through Cognito federation: a Google user becomes a normal Cognito
+  user with their own `sub`. Email/password accounts are invite-only, and TOTP MFA is optional.
 - **API:** an API Gateway HTTP API validates the Cognito JWT on every request before any code
   runs. Each route has its own Lambda function and its own IAM role.
 - **Data:** file and folder metadata in one DynamoDB table; file bytes in a private S3 bucket.
@@ -97,6 +98,8 @@ sequenceDiagram
 - Inputs are validated with shared **Zod** schemas; errors never leak internal details.
 - API Gateway throttling (5 requests/s, bursts of 10) caps abuse and cost.
 - DynamoDB has point-in-time recovery and deletion protection; Cognito has deletion protection.
+- The Google client secret lives in SSM Parameter Store (SecureString, KMS-encrypted), never in
+  Git; Terraform reads it from there.
 
 ## Cost
 
@@ -162,8 +165,18 @@ cp apps/web/.env.example apps/web/.env.local   # fill it in with the values from
 pnpm deploy:web                            # build the SPA and publish it to S3 + CloudFront
 ```
 
-Sign-up is invite-only: create users in the Cognito console (or with
+Email/password sign-up is invite-only: create users in the Cognito console (or with
 `aws cognito-idp admin-create-user`). Terraform state is local for now.
+
+**Log in with Google.** Create an OAuth client (type "Web application") in Google Cloud with the
+redirect URI `https://<login_domain>/oauth2/idpresponse` (`login_domain` is a Terraform output),
+set `google_client_id`, and store the client secret in SSM before applying:
+
+```bash
+read -rs GOOGLE_SECRET   # paste it once, then Enter (nothing is shown)
+aws ssm put-parameter --name /cloudbox/dev/google-client-secret --type SecureString \
+  --value "$GOOGLE_SECRET" --profile cloudbox && unset GOOGLE_SECRET
+```
 
 **Custom domain.** Set `custom_domain` in Terraform. DNS is managed outside AWS, so two CNAME
 records are added by hand at your DNS provider, without any proxy (in Cloudflare: "DNS only"):
