@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>CloudBox social preview (1200×630)</title>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700&display=block"
+    />
+    <style>
+      * {
+        margin: 0;
+        box-sizing: border-box;
+      }
+      body {
+        position: relative;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        background: #2563eb; /* blue-600, the app's brand color */
+        color: #fff;
+        font-family: 'Inter', sans-serif;
+      }
+      .copy {
+        position: absolute;
+        inset: 64px auto 64px 64px;
+        width: 500px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        font-size: 44px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+      }
+      .brand svg {
+        width: 64px;
+        height: 64px;
+      }
+      h1 {
+        font-size: 68px;
+        font-weight: 700;
+        line-height: 1.06;
+        letter-spacing: -0.035em;
+      }
+      .url {
+        font-size: 26px;
+        font-weight: 500;
+      }
+      /* A real app screenshot (2x). It runs off the right and bottom edges on purpose, so the
+         file names stay readable when the preview is shown small. */
+      .app {
+        position: absolute;
+        left: 612px;
+        top: 64px;
+        width: 1000px;
+        border-radius: 16px;
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="copy">
+      <div class="brand">
+        <!-- Same path as apps/web/public/cloud.svg, in white -->
+        <svg viewBox="0 0 24 24" fill="#fff">
+          <path d="M6.5 19a4.5 4.5 0 0 1-.42-8.98A6 6 0 0 1 17.7 8.6 5 5 0 0 1 17.5 19h-11Z" />
+        </svg>
+        CloudBox
+      </div>
+      <h1>Your personal<br />files, stored<br />on AWS</h1>
+      <p class="url">cloudbox.jorgegrajal.dev</p>
+    </div>
+    <img class="app" src="app.png" alt="" />
+  </body>
+</html>

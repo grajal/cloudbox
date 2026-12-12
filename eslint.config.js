@@ -27,8 +27,8 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
-    // Demo recording scripts: Node, plus a function that Playwright injects into the page.
-    files: ['demo/record/**/*.mjs'],
+    // Demo scripts: Node, plus functions that Playwright runs inside the page.
+    files: ['demo/record/**/*.mjs', 'demo/og-image/**/*.mjs'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 );
