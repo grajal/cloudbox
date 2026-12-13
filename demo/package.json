@@ -6,7 +6,8 @@
   "scripts": {
     "postinstall": "node -e \"require('fs').mkdirSync('video/assets/vendor',{recursive:true});require('fs').copyFileSync('node_modules/gsap/dist/gsap.min.js','video/assets/vendor/gsap.min.js')\"",
     "login": "node record/login.mjs",
-    "record": "node record/record.mjs"
+    "record": "node record/record.mjs",
+    "og-image": "node og-image/render.mjs"
   },
   "devDependencies": {
     "gsap": "^3.15.0",
