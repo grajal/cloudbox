@@ -34,6 +34,7 @@ export const getDownloadUrl = async (id: string): Promise<string> => {
 export const uploadToS3 = async (
   upload: CreateUploadResponse['upload'],
   file: File,
+  onProgress?: (fraction: number) => void,
 ): Promise<void> => {
   const { url, fields } = upload;
   const form = new FormData();
@@ -43,10 +44,24 @@ export const uploadToS3 = async (
   }
   form.append('file', file);
 
-  const response = await fetch(url, {
-    method: 'POST',
-    body: form,
-  });
+  // XHR instead of fetch: fetch can't report upload progress. XHR reports through events,
+  // so wrap it in a Promise that settles when one of the final events fires.
+  return new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
 
-  if (!response.ok) throw new Error('Upload to storage failed');
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress?.(event.loaded / event.total);
+    };
+
+    // "load" means S3 answered, even with an error status such as 403.
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else reject(new Error('Upload to storage failed'));
+    };
+    xhr.onerror = () => reject(new Error('Network error during upload'));
+    xhr.onabort = () => reject(new Error('Upload cancelled'));
+
+    xhr.send(form);
+  });
 };
