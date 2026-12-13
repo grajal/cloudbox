@@ -15,6 +15,18 @@ type Props = {
   onStorageChanged: () => void;
 };
 
+type UploadState =
+  | {
+      status: 'preparing';
+    }
+  | {
+      status: 'uploading';
+      progress: number;
+    }
+  | {
+      status: 'finishing';
+    };
+
 /** One folder's contents plus the "new folder" form. Render it with key={folderId}. */
 export function FolderView({ folderId, onOpen, onStorageChanged }: Props) {
   const { state, reload } = useChildren(folderId);
@@ -28,6 +40,7 @@ export function FolderView({ folderId, onOpen, onStorageChanged }: Props) {
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [uploadState, setUploadState] = useState<UploadState | null>(null);
 
   async function handleCreate(event: SubmitEvent) {
     event.preventDefault();
@@ -47,6 +60,7 @@ export function FolderView({ folderId, onOpen, onStorageChanged }: Props) {
   async function handleUpload(file: File) {
     setBusy(true);
     setError(null);
+    setUploadState({ status: 'preparing' });
     try {
       const { item, upload } = await createUpload({
         name: file.name,
@@ -55,13 +69,18 @@ export function FolderView({ folderId, onOpen, onStorageChanged }: Props) {
         contentType: file.type || 'application/octet-stream',
       });
 
-      await uploadToS3(upload, file);
+      setUploadState({ status: 'uploading', progress: 0 });
+      await uploadToS3(upload, file, (fraction) =>
+        setUploadState({ status: 'uploading', progress: fraction }),
+      );
+      setUploadState({ status: 'finishing' });
       await completeUpload(item.id);
       changed();
     } catch (e) {
       setError(errorText(e));
     } finally {
       setBusy(false);
+      setUploadState(null);
     }
   }
 
@@ -102,6 +121,23 @@ export function FolderView({ folderId, onOpen, onStorageChanged }: Props) {
           />
         </label>
       </div>
+
+      {uploadState && (
+        <div className="space-y-1 text-sm text-slate-500">
+          {uploadState.status === 'preparing' && <p>Preparing…</p>}
+          {uploadState.status === 'uploading' && (
+            <>
+              <p>Uploading… {Math.round(uploadState.progress * 100)}%</p>
+              <progress
+                aria-label="Upload progress"
+                className="w-full"
+                value={uploadState.progress}
+              />
+            </>
+          )}
+          {uploadState.status === 'finishing' && <p>Finishing…</p>}
+        </div>
+      )}
 
       {error && (
         <p role="alert" className="text-sm text-red-600">
